@@ -1,0 +1,432 @@
+[
+  {
+    "policy_id": "deny-suspended-user",
+    "description": "Deny all access for suspended or inactive user accounts.",
+    "effect": "DENY",
+    "priority": 100,
+    "conditions": [
+      {
+        "attribute": "subject.employment_status",
+        "operator": "not_in",
+        "value": ["active", "contractor"]
+      }
+    ],
+    "obligations": {}
+  },
+  {
+    "policy_id": "deny-cross-tenant-resource",
+    "description": "Enforce strict tenant isolation for single-tenant resources.",
+    "effect": "DENY",
+    "priority": 95,
+    "conditions": [
+      {
+        "attribute": "resource.tenant_id",
+        "operator": "not_in",
+        "value": ["multi-tenant", "internal"]
+      },
+      {
+        "attribute": "subject.tenant_id",
+        "operator": "neq",
+        "value": "*"
+      },
+      {
+        "attribute": "subject.tenant_id",
+        "operator": "neq",
+        "value": "${resource.tenant_id}"
+      }
+    ],
+    "obligations": {}
+  },
+  {
+    "policy_id": "deny-external-internal-only",
+    "description": "Block external partners and contractors from internal-only datasets.",
+    "effect": "DENY",
+    "priority": 90,
+    "conditions": [
+      {
+        "attribute": "subject.is_external",
+        "operator": "eq",
+        "value": true
+      },
+      {
+        "attribute": "resource.tenant_id",
+        "operator": "eq",
+        "value": "internal"
+      }
+    ],
+    "obligations": {}
+  },
+  {
+    "policy_id": "deny-data-residency-mismatch",
+    "description": "Enforce regional data residency (e.g. EU GDPR) against subject allowed_regions.",
+    "effect": "DENY",
+    "priority": 88,
+    "conditions": [
+      {
+        "attribute": "subject.allowed_regions",
+        "operator": "not_contains",
+        "value": "${resource.region}"
+      }
+    ],
+    "obligations": {}
+  },
+  {
+    "policy_id": "deny-untrusted-public-sensitive",
+    "description": "Deny access to Internal/Confidential/Restricted data from public internet.",
+    "effect": "DENY",
+    "priority": 85,
+    "conditions": [
+      {
+        "attribute": "environment.network_zone",
+        "operator": "eq",
+        "value": "public_internet"
+      },
+      {
+        "attribute": "resource.classification",
+        "operator": "gte",
+        "value": 2
+      }
+    ],
+    "obligations": {}
+  },
+  {
+    "policy_id": "deny-mfa-required-confidential",
+    "description": "Require MFA verification for Confidential (3) and Restricted (4) datasets.",
+    "effect": "DENY",
+    "priority": 82,
+    "conditions": [
+      {
+        "attribute": "resource.classification",
+        "operator": "gte",
+        "value": 3
+      },
+      {
+        "attribute": "subject.mfa_verified",
+        "operator": "eq",
+        "value": false
+      }
+    ],
+    "obligations": {}
+  },
+  {
+    "policy_id": "deny-untrusted-device-restricted",
+    "description": "Require a managed, trusted device for Restricted (4) datasets.",
+    "effect": "DENY",
+    "priority": 80,
+    "conditions": [
+      {
+        "attribute": "resource.classification",
+        "operator": "gte",
+        "value": 4
+      },
+      {
+        "attribute": "environment.device_trusted",
+        "operator": "eq",
+        "value": false
+      }
+    ],
+    "obligations": {}
+  },
+  {
+    "policy_id": "deny-external-export-pii",
+    "description": "Prevent external users from bulk-exporting datasets containing PII.",
+    "effect": "DENY",
+    "priority": 78,
+    "conditions": [
+      {
+        "attribute": "subject.is_external",
+        "operator": "eq",
+        "value": true
+      },
+      {
+        "attribute": "resource.contains_pii",
+        "operator": "eq",
+        "value": true
+      },
+      {
+        "attribute": "action.name",
+        "operator": "eq",
+        "value": "export"
+      }
+    ],
+    "obligations": {}
+  },
+  {
+    "policy_id": "deny-contractor-write-export",
+    "description": "Restrict contractors from write, delete, or export operations.",
+    "effect": "DENY",
+    "priority": 75,
+    "conditions": [
+      {
+        "attribute": "subject.employment_status",
+        "operator": "eq",
+        "value": "contractor"
+      },
+      {
+        "attribute": "action.name",
+        "operator": "in",
+        "value": ["write", "delete", "export"]
+      }
+    ],
+    "obligations": {}
+  },
+  {
+    "policy_id": "deny-external-after-hours-confidential",
+    "description": "Block external access to Confidential datasets outside UTC business hours (06:00-21:00).",
+    "effect": "DENY",
+    "priority": 72,
+    "conditions": [
+      {
+        "attribute": "subject.is_external",
+        "operator": "eq",
+        "value": true
+      },
+      {
+        "attribute": "resource.classification",
+        "operator": "gte",
+        "value": 3
+      },
+      {
+        "attribute": "environment.hour_utc",
+        "operator": "time_outside_hours",
+        "value": [6, 21]
+      }
+    ],
+    "obligations": {}
+  },
+  {
+    "policy_id": "allow-public-kpis-internal",
+    "description": "Allow internal employees to read/aggregate Public (1) datasets from any zone.",
+    "effect": "ALLOW",
+    "priority": 50,
+    "conditions": [
+      {
+        "attribute": "subject.is_external",
+        "operator": "eq",
+        "value": false
+      },
+      {
+        "attribute": "subject.employment_status",
+        "operator": "eq",
+        "value": "active"
+      },
+      {
+        "attribute": "resource.classification",
+        "operator": "eq",
+        "value": 1
+      },
+      {
+        "attribute": "action.name",
+        "operator": "in",
+        "value": ["read", "aggregate"]
+      }
+    ],
+    "obligations": {
+      "tenant_row_filter": false,
+      "mask_pii": false
+    }
+  },
+  {
+    "policy_id": "allow-public-kpis-external",
+    "description": "Allow external users to read/aggregate Public (1) datasets scoped to their own tenant.",
+    "effect": "ALLOW",
+    "priority": 48,
+    "conditions": [
+      {
+        "attribute": "subject.is_external",
+        "operator": "eq",
+        "value": true
+      },
+      {
+        "attribute": "resource.classification",
+        "operator": "eq",
+        "value": 1
+      },
+      {
+        "attribute": "action.name",
+        "operator": "in",
+        "value": ["read", "aggregate"]
+      }
+    ],
+    "obligations": {
+      "tenant_row_filter": true,
+      "mask_pii": true,
+      "max_rows": 100
+    }
+  },
+  {
+    "policy_id": "allow-internal-analytics-masked-pii",
+    "description": "Allow internal non-finance/non-crm teams to query/export up to their clearance on Corp VPN with PII masking.",
+    "effect": "ALLOW",
+    "priority": 45,
+    "conditions": [
+      {
+        "attribute": "subject.is_external",
+        "operator": "eq",
+        "value": false
+      },
+      {
+        "attribute": "subject.employment_status",
+        "operator": "eq",
+        "value": "active"
+      },
+      {
+        "attribute": "subject.department",
+        "operator": "not_in",
+        "value": ["finance", "crm", "compliance"]
+      },
+      {
+        "attribute": "resource.classification",
+        "operator": "lte",
+        "value": "${subject.clearance_level}"
+      },
+      {
+        "attribute": "action.name",
+        "operator": "in",
+        "value": ["read", "aggregate", "export"]
+      },
+      {
+        "attribute": "environment.network_zone",
+        "operator": "eq",
+        "value": "corp_vpn"
+      },
+      {
+        "attribute": "environment.device_trusted",
+        "operator": "eq",
+        "value": true
+      }
+    ],
+    "obligations": {
+      "tenant_row_filter": false,
+      "mask_pii": true
+    }
+  },
+  {
+    "policy_id": "allow-internal-privileged-dept-unmasked",
+    "description": "Allow internal Finance/CRM/Compliance users on Corp VPN & trusted devices to query/write within clearance without PII masking.",
+    "effect": "ALLOW",
+    "priority": 46,
+    "conditions": [
+      {
+        "attribute": "subject.is_external",
+        "operator": "eq",
+        "value": false
+      },
+      {
+        "attribute": "subject.employment_status",
+        "operator": "eq",
+        "value": "active"
+      },
+      {
+        "attribute": "subject.department",
+        "operator": "in",
+        "value": ["finance", "crm", "compliance"]
+      },
+      {
+        "attribute": "resource.classification",
+        "operator": "lte",
+        "value": "${subject.clearance_level}"
+      },
+      {
+        "attribute": "action.name",
+        "operator": "in",
+        "value": ["read", "aggregate", "export", "write"]
+      },
+      {
+        "attribute": "environment.network_zone",
+        "operator": "eq",
+        "value": "corp_vpn"
+      },
+      {
+        "attribute": "environment.device_trusted",
+        "operator": "eq",
+        "value": true
+      }
+    ],
+    "obligations": {
+      "tenant_row_filter": false,
+      "mask_pii": false
+    }
+  },
+  {
+    "policy_id": "allow-partner-tenant-analytics",
+    "description": "Allow MFA-verified external partners via Partner Gateway/VPN to read/aggregate tenant-scoped datasets with PII masking.",
+    "effect": "ALLOW",
+    "priority": 40,
+    "conditions": [
+      {
+        "attribute": "subject.is_external",
+        "operator": "eq",
+        "value": true
+      },
+      {
+        "attribute": "subject.employment_status",
+        "operator": "eq",
+        "value": "active"
+      },
+      {
+        "attribute": "subject.mfa_verified",
+        "operator": "eq",
+        "value": true
+      },
+      {
+        "attribute": "resource.classification",
+        "operator": "lte",
+        "value": "${subject.clearance_level}"
+      },
+      {
+        "attribute": "action.name",
+        "operator": "in",
+        "value": ["read", "aggregate"]
+      },
+      {
+        "attribute": "environment.network_zone",
+        "operator": "in",
+        "value": ["partner_gateway", "corp_vpn"]
+      }
+    ],
+    "obligations": {
+      "tenant_row_filter": true,
+      "mask_pii": true,
+      "max_rows": 50
+    }
+  },
+  {
+    "policy_id": "allow-contractor-scoped-analytics",
+    "description": "Allow contractors on Partner Gateway/VPN to read/aggregate non-PII tenant-scoped datasets up to their clearance.",
+    "effect": "ALLOW",
+    "priority": 35,
+    "conditions": [
+      {
+        "attribute": "subject.employment_status",
+        "operator": "eq",
+        "value": "contractor"
+      },
+      {
+        "attribute": "resource.contains_pii",
+        "operator": "eq",
+        "value": false
+      },
+      {
+        "attribute": "resource.classification",
+        "operator": "lte",
+        "value": "${subject.clearance_level}"
+      },
+      {
+        "attribute": "action.name",
+        "operator": "in",
+        "value": ["read", "aggregate"]
+      },
+      {
+        "attribute": "environment.network_zone",
+        "operator": "in",
+        "value": ["partner_gateway", "corp_vpn"]
+      }
+    ],
+    "obligations": {
+      "tenant_row_filter": true,
+      "mask_pii": true,
+      "max_rows": 25
+    }
+  }
+]
